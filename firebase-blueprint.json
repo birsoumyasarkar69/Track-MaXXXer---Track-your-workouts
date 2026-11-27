@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account metadata owned by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 256
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "Workout": {
+      "title": "Workout",
+      "description": "Completed workout log with 60-day TTL expiration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 12,
+          "pattern": "^(0?[1-9]|1[0-2]):[0-5][0-9] (AM|PM)$"
+        },
+        "durationSeconds": {
+          "type": "number",
+          "description": "Optional workout duration in seconds."
+        },
+        "exercises": {
+          "type": "array",
+          "description": "Up to 40 logged exercises in a single workout."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "uploadedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expireAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "date", "exercises", "note", "uploadedAt", "expireAt"]
+    },
+    "Draft": {
+      "title": "Draft",
+      "description": "In-progress workout draft for a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 12,
+          "pattern": "^(0?[1-9]|1[0-2]):[0-5][0-9] (AM|PM)$"
+        },
+        "exercises": {
+          "type": "array",
+          "description": "Up to 40 exercises currently in the draft."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "date", "exercises", "note", "updatedAt"]
+    },
+    "UserStats": {
+      "title": "UserStats",
+      "description": "Aggregated workout counters for personalized ranking (never auto-deleted).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "totalWorkoutsLogged": {
+          "type": "number"
+        },
+        "exerciseStats": {
+          "type": "object"
+        },
+        "weekdayMuscleCounts": {
+          "type": "object"
+        },
+        "weekdayExerciseCounts": {
+          "type": "object"
+        },
+        "personalRecords": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "totalWorkoutsLogged", "exerciseStats", "weekdayMuscleCounts", "weekdayExerciseCounts", "updatedAt"]
+    },
+    "Schedule": {
+      "title": "Schedule",
+      "description": "Optional weekly training split by weekday (0-6).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "days": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "days", "updatedAt"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "User preferences for units, intensity visibility, theme, rest timer, and pins.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["kg", "lb"],
+          "maxLength": 2
+        },
+        "showIntensity": {
+          "type": "boolean"
+        },
+        "darkMode": {
+          "type": "boolean"
+        },
+        "restSeconds": {
+          "type": "number"
+        },
+        "pinnedExerciseIds": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "unit", "showIntensity", "darkMode", "restSeconds", "pinnedExerciseIds", "updatedAt"]
+    },
+    "CustomExercise": {
+      "title": "CustomExercise",
+      "description": "User-created custom exercise.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "primaryMuscle": {
+          "type": "string",
+          "enum": [
+            "chest",
+            "back",
+            "shoulders",
+            "biceps",
+            "triceps",
+            "forearms",
+            "quads",
+            "hamstrings",
+            "glutes",
+            "calves",
+            "core",
+            "cardio",
+            "full body"
+          ],
+          "maxLength": 20
+        },
+        "equipment": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "name", "primaryMuscle", "equipment", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User root profile document."
+    },
+    "/users/{userId}/workouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/Workout" },
+      "description": "Uploaded workout logs with 60-day expireAt TTL."
+    },
+    "/users/{userId}/state/draft": {
+      "schema": { "$ref": "#/entities/Draft" },
+      "description": "User's single in-progress draft workout."
+    },
+    "/users/{userId}/state/stats": {
+      "schema": { "$ref": "#/entities/UserStats" },
+      "description": "User's persistent aggregated stats for ranking."
+    },
+    "/users/{userId}/state/schedule": {
+      "schema": { "$ref": "#/entities/Schedule" },
+      "description": "User's optional weekly muscle schedule."
+    },
+    "/users/{userId}/state/settings": {
+      "schema": { "$ref": "#/entities/Settings" },
+      "description": "User's app settings and pinned exercises."
+    },
+    "/users/{userId}/customExercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/CustomExercise" },
+      "description": "User-created custom gym exercises."
+    }
+  }
+}
