@@ -3,12 +3,44 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Exercise, PersonalRecord, WorkoutLog, WorkoutSet } from '../types';
 import {
-  formatSetSummary,
+  evaluateSetAgainstTarget,
+  getTargets,
+  getTopSet,
+  isSetMissingCompulsoryData,
+  summarizeSetEvaluations,
+} from '../utils/progressiveOverload';
+import {
   getExerciseHistorySeries,
   getLastTimeForExercise,
 } from '../utils/ranking';
 import { useOverlayBlur } from './OverlayContext';
 import { ProgressChart } from './ProgressChart';
+
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+function formatShortDayMonth(dateStr: string): string {
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length === 3 && !parts.some(Number.isNaN)) {
+    const monthName = SHORT_MONTHS[parts[1] - 1];
+    if (monthName) {
+      return `${parts[2]} ${monthName}`;
+    }
+  }
+  return dateStr;
+}
 
 function buildExerciseGoogleUrl(exerciseName: string): string {
   return `https://www.google.com/search?q=${encodeURIComponent(`${exerciseName} exercise`)}`;
@@ -42,6 +74,7 @@ interface ExerciseModalProps {
   workouts: WorkoutLog[];
   unit: 'kg' | 'lb';
   defaultShowIntensity: boolean;
+  isGuest?: boolean;
   personalRecord?: PersonalRecord;
   initialSets?: WorkoutSet[];
   isEditingDraft?: boolean;
@@ -54,6 +87,7 @@ export function ExerciseModal({
   workouts,
   unit,
   defaultShowIntensity,
+  isGuest = false,
   personalRecord,
   initialSets,
   isEditingDraft = false,
@@ -64,12 +98,14 @@ export function ExerciseModal({
   const showIntensity = defaultShowIntensity;
   const [sets, setSets] = useState<WorkoutSet[]>([{ reps: 10 }]);
   const [expandedAddedWeight, setExpandedAddedWeight] = useState<Record<number, boolean>>({});
+  const [activeSetIndex, setActiveSetIndex] = useState(0);
 
   useOverlayBlur(Boolean(exercise));
 
   useEffect(() => {
     if (!exercise) return;
     setTab('log');
+    setActiveSetIndex(0);
 
     const nextSets =
       initialSets && initialSets.length > 0
@@ -102,6 +138,68 @@ export function ExerciseModal({
   const isBodyweight = exercise.equipment === 'Bodyweight';
   const googleSearchUrl = buildExerciseGoogleUrl(exercise.name);
 
+  const lastSets = lastTime?.sets ?? null;
+  const exerciseConfig = {
+    equipment: exercise.equipment,
+    name: exercise.name,
+    primaryMuscle: exercise.primaryMuscle,
+  };
+  const topSet = getTopSet(lastSets);
+  const topTarget = !isGuest && topSet ? (getTargets([topSet], exerciseConfig)?.[0] ?? null) : null;
+  const targets = !isGuest
+    ? getTargets(lastSets, {
+        ...exerciseConfig,
+        targetCount: Math.max(lastSets?.length ?? 0, sets.length),
+      })
+    : null;
+  const setEvaluations =
+    !isGuest && (targets || personalRecord)
+      ? sets.map((s, idx) =>
+          evaluateSetAgainstTarget(s, targets?.[idx], personalRecord, unit, isBodyweight)
+        )
+      : [];
+  const targetSummary = !isGuest && targets ? summarizeSetEvaluations(setEvaluations) : null;
+
+  const formatLastWeightDisplay = (): string => {
+    if (!topSet) return '—';
+    if (isBodyweight) {
+      return typeof topSet.weight === 'number' && topSet.weight > 0
+        ? `BW + ${topSet.weight} ${unit}`
+        : 'Bodyweight';
+    }
+    return typeof topSet.weight === 'number' && topSet.weight > 0
+      ? `${topSet.weight} ${unit}`
+      : '—';
+  };
+
+  const formatTargetWeightDisplay = (): string => {
+    if (!topTarget) return '—';
+    if (isBodyweight) {
+      return typeof topTarget.weight === 'number' && topTarget.weight > 0
+        ? `BW + ${topTarget.weight} ${unit}`
+        : 'BW';
+    }
+    return typeof topTarget.weight === 'number' && topTarget.weight > 0
+      ? `${topTarget.weight} ${unit}`
+      : '—';
+  };
+
+  const handleUseTarget = () => {
+    if (!topTarget) return;
+    const nextSets: WorkoutSet[] = sets.map(() => ({
+      reps: topTarget.reps,
+      ...(typeof topTarget.weight === 'number' ? { weight: topTarget.weight } : {}),
+    }));
+    setSets(nextSets);
+    const nextExpanded: Record<number, boolean> = {};
+    nextSets.forEach((s, idx) => {
+      if (typeof s.weight === 'number' && s.weight > 0) {
+        nextExpanded[idx] = true;
+      }
+    });
+    setExpandedAddedWeight(nextExpanded);
+  };
+
   const handleCopyLastTime = () => {
     if (!lastTime) return;
     const copied = lastTime.sets.map((s) => ({ ...s }));
@@ -129,6 +227,7 @@ export function ExerciseModal({
     const last = sets[lastIdx] ?? { reps: 10 };
     const nextIdx = sets.length;
     setSets((prev) => [...prev, { ...last }]);
+    setActiveSetIndex(nextIdx);
     if (expandedAddedWeight[lastIdx] || (typeof last.weight === 'number' && last.weight > 0)) {
       setExpandedAddedWeight((prev) => ({ ...prev, [nextIdx]: true }));
     }
@@ -145,6 +244,7 @@ export function ExerciseModal({
       copy.splice(index + 1, 0, { ...prev[index] });
       return copy;
     });
+    setActiveSetIndex(index + 1);
 
     setExpandedAddedWeight((prev) => {
       const next: Record<number, boolean> = {};
@@ -160,7 +260,13 @@ export function ExerciseModal({
 
   const handleRemoveSet = (index: number) => {
     if (sets.length <= 1) return;
+    const nextLength = sets.length - 1;
     setSets((prev) => prev.filter((_, i) => i !== index));
+    setActiveSetIndex((prev) => {
+      if (prev === index) return Math.max(0, Math.min(index, nextLength - 1));
+      if (prev > index) return prev - 1;
+      return prev;
+    });
     setExpandedAddedWeight((prev) => {
       const next: Record<number, boolean> = {};
       Object.entries(prev).forEach(([k, v]) => {
@@ -217,18 +323,18 @@ export function ExerciseModal({
         onClick={onClose}
       />
       <div
-        className="fixed inset-0 h-[100dvh] z-50 flex items-center justify-center p-3 sm:p-5 pointer-events-none"
+        className="fixed inset-0 h-[100dvh] z-50 flex items-center justify-center p-4 sm:p-6 pointer-events-none"
         role="presentation"
       >
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="exercise-modal-title"
-          className="pointer-events-auto w-full sm:max-w-xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(84dvh,590px)] lg:max-h-[min(88dvh,720px)] flex flex-col rounded-2xl glass-popup overflow-hidden text-white"
+          className="pointer-events-auto my-auto mx-auto w-full sm:max-w-xl max-h-[calc(100dvh-2rem)] sm:max-h-[min(84dvh,590px)] lg:max-h-[min(88dvh,720px)] flex flex-col rounded-2xl glass-popup overflow-hidden text-white"
         >
 
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3 border-b border-white/[0.14] flex items-start justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.14] flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0 space-y-0.5 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
               <h2
@@ -243,7 +349,7 @@ export function ExerciseModal({
                 rel="noopener noreferrer"
                 aria-label={`Search Google for ${exercise.name}`}
                 title={`Search Google for ${exercise.name}`}
-                className="min-h-[44px] min-w-[44px] -my-2 flex items-center justify-center rounded-xl shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               >
                 <span className="w-7 h-7 rounded-full btn-secondary-glass flex items-center justify-center">
                   <GoogleMark className="w-3.5 h-3.5" />
@@ -320,50 +426,83 @@ export function ExerciseModal({
             <ProgressChart points={series} unit={unit} />
           ) : (
             <>
-              {/* Last time panel */}
+              {/* Merged Last time & Target today compact card */}
               <section
-                aria-label="Last time stats"
-                className="glass-card p-3 sm:p-3.5 space-y-2"
+                aria-label="Last time and target today"
+                className="glass-card p-2.5 sm:p-3.5"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-white">
-                    Last time
-                  </span>
-                  {lastTime && (
-                    <span className="text-xs font-mono-num text-[#A0A0A8]">
-                      {lastTime.date}
-                      {lastTime.time ? ` · ${lastTime.time}` : ''}
-                    </span>
-                  )}
-                </div>
-
-                {lastTime ? (
-                  <div className="space-y-1.5">
-                    {lastTime.sets.map((s, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between text-xs font-mono-num tabular-nums text-white"
-                      >
-                        <span className="text-[#A0A0A8]">Set {idx + 1}</span>
-                        <span className="font-semibold">{formatSetSummary(s, unit, exercise.equipment)}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-[#A0A0A8]">
-                    First time doing this
+                {isGuest ? (
+                  <p className="text-xs sm:text-sm text-[#A0A0A8]">
+                    Log in to get progressive targets
                   </p>
-                )}
+                ) : !lastTime || !topSet || !topTarget ? (
+                  <p className="text-xs sm:text-sm text-[#A0A0A8]">
+                    First time: log a baseline
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 divide-x divide-white/[0.12]">
+                    {/* Left panel: Last time top set */}
+                    <div className="pr-2 sm:pr-3.5 space-y-2 min-w-0">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#A0A0A8] truncate">
+                        LAST TIME · {formatShortDayMonth(lastTime.date)}
+                      </div>
 
-                <button
-                  type="button"
-                  disabled={!lastTime}
-                  onClick={handleCopyLastTime}
-                  className="w-full min-h-[40px] px-3 py-1.5 rounded-xl btn-secondary-glass text-xs font-semibold flex items-center justify-center gap-1.5"
-                >
-                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                  Copy last time&apos;s sets
-                </button>
+                      <div className="space-y-1">
+                        <div className="flex items-baseline justify-between gap-1.5">
+                          <span className="text-[11px] sm:text-xs text-[#A0A0A8]">Weight</span>
+                          <span className="font-mono-num text-sm sm:text-base font-bold tabular-nums text-white truncate">
+                            {formatLastWeightDisplay()}
+                          </span>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-1.5">
+                          <span className="text-[11px] sm:text-xs text-[#A0A0A8]">Reps</span>
+                          <span className="font-mono-num text-sm sm:text-base font-bold tabular-nums text-white">
+                            {topSet.reps}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyLastTime}
+                        className="w-full min-h-[36px] px-2 sm:px-3 py-1.5 rounded-xl btn-secondary-glass text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap"
+                      >
+                        <Copy className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">Copy last time&apos;s sets</span>
+                      </button>
+                    </div>
+
+                    {/* Right panel: Target today for top set */}
+                    <div className="pl-2 sm:pl-3.5 space-y-2 min-w-0">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#A0A0A8] truncate">
+                        TARGET TODAY
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-baseline justify-between gap-1.5">
+                          <span className="text-[11px] sm:text-xs text-[#A0A0A8]">Weight</span>
+                          <span className="font-mono-num text-sm sm:text-base font-bold tabular-nums text-[#34D399] truncate">
+                            {formatTargetWeightDisplay()}
+                          </span>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-1.5">
+                          <span className="text-[11px] sm:text-xs text-[#A0A0A8]">Reps</span>
+                          <span className="font-mono-num text-sm sm:text-base font-bold tabular-nums text-[#34D399]">
+                            {topTarget.reps}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleUseTarget}
+                        className="w-full min-h-[36px] px-2 sm:px-3 py-1.5 rounded-xl btn-secondary-glass text-[11px] sm:text-xs font-semibold flex items-center justify-center whitespace-nowrap"
+                      >
+                        Use target
+                      </button>
+                    </div>
+                  </div>
+                )}
               </section>
 
               {/* Set Builder */}
@@ -379,11 +518,23 @@ export function ExerciseModal({
                     const showAddedInput =
                       Boolean(expandedAddedWeight[idx]) ||
                       (typeof s.weight === 'number' && s.weight > 0);
+                    const setEval = setEvaluations[idx];
+                    const shouldGlowGreen = isEditingDraft
+                      ? idx === activeSetIndex
+                      : isSetMissingCompulsoryData(
+                          s,
+                          isBodyweight,
+                          Boolean(expandedAddedWeight[idx])
+                        );
 
                     return (
                       <div
                         key={idx}
-                        className="glass-card glass-card-interactive p-3 space-y-2.5"
+                        onPointerDownCapture={() => setActiveSetIndex(idx)}
+                        onFocusCapture={() => setActiveSetIndex(idx)}
+                        className={`glass-card glass-card-interactive p-3 space-y-2.5 ${
+                          shouldGlowGreen ? 'card-glow-green' : ''
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-[#A0A0A8] font-mono-num">
@@ -582,6 +733,47 @@ export function ExerciseModal({
                             </div>
                           </div>
                         )}
+
+                        {!isGuest && setEval && (targets || setEval.newWeightPr || setEval.newRepPr) && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {setEval.weightApplicable && setEval.targetWeightLabel && (
+                              <span
+                                className={`px-2 py-0.5 rounded-lg font-mono-num text-[11px] font-medium border ${
+                                  setEval.weightHit
+                                    ? 'bg-[#34D399]/10 border-[#34D399]/30 text-[#34D399]'
+                                    : 'bg-white/[0.06] border-white/[0.12] text-[#A0A0A8]'
+                                }`}
+                              >
+                                {setEval.weightHit
+                                  ? 'Weight target hit ✓'
+                                  : setEval.targetWeightLabel}
+                              </span>
+                            )}
+                            {targets && setEval.targetRepsLabel && (
+                              <span
+                                className={`px-2 py-0.5 rounded-lg font-mono-num text-[11px] font-medium border ${
+                                  setEval.repsHit
+                                    ? 'bg-[#34D399]/10 border-[#34D399]/30 text-[#34D399]'
+                                    : 'bg-white/[0.06] border-white/[0.12] text-[#A0A0A8]'
+                                }`}
+                              >
+                                {setEval.repsHit
+                                  ? 'Reps target hit ✓'
+                                  : setEval.targetRepsLabel}
+                              </span>
+                            )}
+                            {setEval.newWeightPr && (
+                              <span className="px-2 py-0.5 rounded-lg font-mono-num text-[11px] font-semibold border bg-[#34D399]/10 border-[#34D399]/30 text-[#34D399]">
+                                New weight PR 🏆
+                              </span>
+                            )}
+                            {setEval.newRepPr && (
+                              <span className="px-2 py-0.5 rounded-lg font-mono-num text-[11px] font-semibold border bg-[#34D399]/10 border-[#34D399]/30 text-[#34D399]">
+                                New rep PR 🏆
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -590,6 +782,27 @@ export function ExerciseModal({
             </>
           )}
         </div>
+
+        {tab === 'log' && !isGuest && targetSummary && targets && (
+          <div className="px-4 sm:px-5 py-2 border-t border-white/[0.12] bg-white/[0.04] text-xs font-mono-num text-[#A0A0A8] shrink-0">
+            <span
+              className={
+                targetSummary.setsHitCount === targetSummary.totalSets &&
+                targetSummary.totalSets > 0
+                  ? 'text-[#34D399] font-semibold'
+                  : undefined
+              }
+            >
+              {targetSummary.setsHitCount} of {targetSummary.totalSets} sets hit target
+            </span>
+            {targetSummary.newPrCount > 0 && (
+              <span className="text-[#34D399] font-semibold">
+                {' · '}
+                {targetSummary.newPrCount} new {targetSummary.newPrCount === 1 ? 'PR' : 'PRs'}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Pinned Footer Actions */}
         <div className="px-4 sm:px-5 py-3 border-t border-white/[0.16] bg-white/[0.06] flex items-center justify-end gap-3 shrink-0">

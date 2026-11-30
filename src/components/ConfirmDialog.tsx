@@ -56,14 +56,14 @@ export function ConfirmDialog({
         onClick={onCancel}
       />
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none"
+        className="fixed inset-0 h-[100dvh] z-50 flex items-center justify-center p-4 sm:p-6 pointer-events-none"
         role="presentation"
       >
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="confirm-dialog-title"
-          className="pointer-events-auto w-full max-w-md rounded-2xl glass-popup p-6 space-y-4 text-white"
+          className="pointer-events-auto my-auto mx-auto w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl glass-popup p-6 space-y-4 text-white"
         >
           <div className="space-y-1.5">
             <h2

@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Clock, Download, RotateCcw, Trash2, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Exercise, WorkoutLog } from '../types';
 import {
@@ -35,26 +35,8 @@ export function HistoryScreen({
   const [pendingDelete, setPendingDelete] = useState<WorkoutLog | null>(null);
   const [retentionOpen, setRetentionOpen] = useState(false);
   const [showTtlGuide, setShowTtlGuide] = useState(false);
-  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({ top: 100, left: 16 });
-  const infoTriggerRef = useRef<HTMLButtonElement>(null);
 
   useOverlayBlur(retentionOpen);
-
-  useLayoutEffect(() => {
-    if (!retentionOpen) return;
-    const updatePos = () => {
-      if (!infoTriggerRef.current) return;
-      const rect = infoTriggerRef.current.getBoundingClientRect();
-      const maxLeft = Math.max(16, window.innerWidth - 368);
-      setPopoverPos({
-        top: Math.min(rect.bottom + 10, Math.max(16, window.innerHeight - 260)),
-        left: Math.min(Math.max(16, rect.left), maxLeft),
-      });
-    };
-    updatePos();
-    window.addEventListener('resize', updatePos);
-    return () => window.removeEventListener('resize', updatePos);
-  }, [retentionOpen]);
 
   useEffect(() => {
     if (!retentionOpen) return;
@@ -108,7 +90,6 @@ export function HistoryScreen({
               Workout History
             </h1>
             <button
-              ref={infoTriggerRef}
               type="button"
               onClick={() => setRetentionOpen((v) => !v)}
               aria-label="Workout retention info"
@@ -147,27 +128,30 @@ export function HistoryScreen({
               onClick={() => setRetentionOpen(false)}
             />
             <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="2-month retention rule"
-              style={{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px` }}
-              className="fixed z-50 w-[min(22rem,calc(100vw-2rem))] rounded-2xl glass-popup popup-glow-blue p-4 space-y-2.5 text-white"
+              className="fixed inset-0 h-[100dvh] z-50 flex items-center justify-center p-4 sm:p-6 pointer-events-none"
+              role="presentation"
             >
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-xs text-[#E4E4EC] leading-relaxed">
-                  <strong className="text-white">2-month retention rule:</strong> Uploaded workouts
-                  automatically expire after 60 days. Your learned exercise ranking stats are kept
-                  separately and never auto-deleted.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setRetentionOpen(false)}
-                  aria-label="Close retention info"
-                  className="min-h-[32px] min-w-[32px] -mt-1 -mr-1 rounded-lg flex items-center justify-center btn-secondary-glass shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="2-month retention rule"
+                className="pointer-events-auto my-auto mx-auto w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl glass-popup popup-glow-blue p-5 space-y-3 text-white"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-xs text-[#E4E4EC] leading-relaxed">
+                    <strong className="text-white">2-month retention rule:</strong> Uploaded workouts
+                    automatically expire after 60 days. Your learned exercise ranking stats are kept
+                    separately and never auto-deleted.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setRetentionOpen(false)}
+                    aria-label="Close retention info"
+                    className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center btn-secondary-glass shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
 
               <div>
                 <button
@@ -199,6 +183,7 @@ export function HistoryScreen({
                   </ol>
                 </div>
               )}
+              </div>
             </div>
           </>,
           document.body

@@ -1,5 +1,5 @@
 import { Clock, Pause, Play, RotateCcw, Square, Timer, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatClockSeconds } from '../utils/timers';
 import { useOverlayBlur } from './OverlayContext';
@@ -43,9 +43,6 @@ export function ClockTimerButton({
 }: ClockTimerButtonProps) {
   const [open, setOpen] = useState(false);
   const [activeOption, setActiveOption] = useState<'rest' | 'workout'>('rest');
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
-  const [popupPos, setPopupPos] = useState<{ top: number; right: number }>({ top: 64, right: 16 });
-  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useOverlayBlur(open);
 
@@ -55,24 +52,6 @@ export function ClockTimerButton({
       setActiveOption('workout');
     }
   }, [open, workout.running, rest.running]);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const updatePos = () => {
-      const mobile = window.innerWidth < 640;
-      setIsMobileViewport(mobile);
-      if (mobile || !triggerRef.current) return;
-      const rect = triggerRef.current.getBoundingClientRect();
-      const maxTop = Math.max(16, window.innerHeight - 400);
-      setPopupPos({
-        top: Math.max(16, Math.min(rect.bottom + 10, maxTop)),
-        right: Math.max(16, window.innerWidth - rect.right),
-      });
-    };
-    updatePos();
-    window.addEventListener('resize', updatePos);
-    return () => window.removeEventListener('resize', updatePos);
-  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -109,7 +88,6 @@ export function ClockTimerButton({
       )}
 
       <button
-        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="Open rest and workout timers"
@@ -144,27 +122,14 @@ export function ClockTimerButton({
               onClick={() => setOpen(false)}
             />
             <div
-              className={
-                isMobileViewport
-                  ? 'fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none'
-                  : 'contents'
-              }
+              className="fixed inset-0 h-[100dvh] z-50 flex items-center justify-center p-4 sm:p-6 pointer-events-none"
               role="presentation"
             >
               <div
                 role="dialog"
                 aria-modal="true"
                 aria-label="Rest timer and workout timer"
-                style={
-                  isMobileViewport
-                    ? undefined
-                    : { top: `${popupPos.top}px`, right: `${popupPos.right}px` }
-                }
-                className={
-                  isMobileViewport
-                    ? 'pointer-events-auto w-full max-w-[21.5rem] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl glass-popup p-4 space-y-3.5 text-white'
-                    : 'fixed z-50 w-[min(21.5rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl glass-popup p-4 space-y-3.5 text-white'
-                }
+                className="pointer-events-auto my-auto mx-auto w-full max-w-[22rem] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl glass-popup p-5 space-y-3.5 text-white"
               >
               {/* Popover Header */}
               <div className="flex items-center justify-between gap-2">

@@ -17,6 +17,7 @@ interface HomeScreenProps {
   todayHasSchedule: boolean;
   todayIsRestDay: boolean;
   todayScheduledMuscles: MuscleGroup[];
+  todayScheduledExercisesByMuscle?: Partial<Record<MuscleGroup, string[]>>;
   restTimer: RestTimerControl;
   workoutTimer: WorkoutTimerControl;
   onSelectExercise: (exercise: Exercise) => void;
@@ -32,6 +33,7 @@ export function HomeScreen({
   todayHasSchedule,
   todayIsRestDay,
   todayScheduledMuscles,
+  todayScheduledExercisesByMuscle,
   restTimer,
   workoutTimer,
   onSelectExercise,
@@ -44,8 +46,9 @@ export function HomeScreen({
   const [muscleFilter, setMuscleFilter] = useState<MuscleGroup | 'all'>('all');
   const [muscleModalOpen, setMuscleModalOpen] = useState(false);
   const [pinnedModalOpen, setPinnedModalOpen] = useState(false);
+  const [activeProgramMuscle, setActiveProgramMuscle] = useState<MuscleGroup | null>(null);
 
-  useOverlayBlur(muscleModalOpen || pinnedModalOpen);
+  useOverlayBlur(muscleModalOpen || pinnedModalOpen || activeProgramMuscle !== null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -55,16 +58,17 @@ export function HomeScreen({
   }, [searchInput]);
 
   useEffect(() => {
-    if (!muscleModalOpen && !pinnedModalOpen) return;
+    if (!muscleModalOpen && !pinnedModalOpen && !activeProgramMuscle) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMuscleModalOpen(false);
         setPinnedModalOpen(false);
+        setActiveProgramMuscle(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [muscleModalOpen, pinnedModalOpen]);
+  }, [muscleModalOpen, pinnedModalOpen, activeProgramMuscle]);
 
   const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
   const draftExerciseIds = useMemo(
@@ -86,12 +90,19 @@ export function HomeScreen({
     });
   }, [rankedExercises, muscleFilter, debouncedQuery]);
 
-  const suggestedToday = useMemo(() => {
-    if (!todayHasSchedule || todayIsRestDay || debouncedQuery || muscleFilter !== 'all') {
-      return [];
+  const activeProgramCustomCount = activeProgramMuscle
+    ? todayScheduledExercisesByMuscle?.[activeProgramMuscle]?.length ?? 0
+    : 0;
+
+  const activeProgramExercises = useMemo(() => {
+    if (!activeProgramMuscle) return [];
+    const scheduledIds = todayScheduledExercisesByMuscle?.[activeProgramMuscle] ?? [];
+    if (scheduledIds.length > 0) {
+      const idSet = new Set(scheduledIds);
+      return rankedExercises.filter((ex) => idSet.has(ex.id));
     }
-    return rankedExercises.filter((ex) => ex.isScheduledToday).slice(0, 12);
-  }, [rankedExercises, todayHasSchedule, todayIsRestDay, debouncedQuery, muscleFilter]);
+    return rankedExercises.filter((ex) => ex.primaryMuscle === activeProgramMuscle);
+  }, [activeProgramMuscle, todayScheduledExercisesByMuscle, rankedExercises]);
 
   const todayName = WEEKDAY_NAMES[new Date().getDay()];
 
@@ -267,21 +278,40 @@ export function HomeScreen({
           </div>
         )}
 
-        {/* Suggested for Today Section (when today's schedule has muscles) */}
-        {suggestedToday.length > 0 && (
+        {/* Today's Program (mobile/tablet only, compact buttons) */}
+        {todayHasSchedule && !todayIsRestDay && todayScheduledMuscles.length > 0 && (
           <section
-            aria-label="Suggested for today"
-            className="glass-card glass-card-interactive overflow-hidden"
+            aria-label="Today's program"
+            className="lg:hidden glass-card glass-card-interactive p-3.5 space-y-2"
           >
-            <div className="px-4 py-3 bg-white/[0.06] border-b border-white/[0.14] flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold tracking-tight text-white">
-                Suggested for today
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs sm:text-sm font-bold tracking-tight text-white">
+                Today&apos;s Program
               </h2>
-              <span className="text-xs font-medium text-[#A0A0A8] capitalize">
-                {todayName} · {todayScheduledMuscles.join(', ')}
+              <span className="text-[11px] sm:text-xs font-medium text-[#A0A0A8]">
+                {todayName}
               </span>
             </div>
-            <div>{suggestedToday.map((ex) => renderExerciseRow(ex, 'suggested'))}</div>
+            <div className="flex flex-wrap gap-1.5">
+              {todayScheduledMuscles.map((muscle) => {
+                const count = todayScheduledExercisesByMuscle?.[muscle]?.length ?? 0;
+                return (
+                  <button
+                    key={muscle}
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={activeProgramMuscle === muscle}
+                    onClick={() => setActiveProgramMuscle(muscle)}
+                    className="min-h-[30px] sm:min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg btn-secondary-glass text-[11px] sm:text-xs font-semibold capitalize flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>{muscle}</span>
+                    {count > 0 && (
+                      <span className="font-mono-num text-[#34D399]">({count})</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </section>
         )}
 
@@ -386,8 +416,48 @@ export function HomeScreen({
           </button>
         </div>
 
-        <div className="flex justify-end">
-          <ClockTimerButton rest={restTimer} workout={workoutTimer} variant="desktop-corner" />
+        <div className="flex items-start justify-between gap-3">
+          {todayHasSchedule && !todayIsRestDay && todayScheduledMuscles.length > 0 ? (
+            <section
+              aria-label="Today's program"
+              className="flex-1 min-w-0 glass-card glass-card-interactive p-3.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-bold tracking-tight text-white truncate">
+                  Today&apos;s Program
+                </h2>
+                <span className="text-[11px] font-medium text-[#A0A0A8] shrink-0">
+                  {todayName}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {todayScheduledMuscles.map((muscle) => {
+                  const count = todayScheduledExercisesByMuscle?.[muscle]?.length ?? 0;
+                  return (
+                    <button
+                      key={muscle}
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-expanded={activeProgramMuscle === muscle}
+                      onClick={() => setActiveProgramMuscle(muscle)}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg btn-secondary-glass text-xs font-semibold capitalize flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>{muscle}</span>
+                      {count > 0 && (
+                        <span className="font-mono-num text-[#34D399]">({count})</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : (
+            <div />
+          )}
+
+          <div className="shrink-0">
+            <ClockTimerButton rest={restTimer} workout={workoutTimer} variant="desktop-corner" />
+          </div>
         </div>
       </aside>
 
@@ -409,7 +479,7 @@ export function HomeScreen({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="muscle-filter-modal-title"
-                className="pointer-events-auto my-auto w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col rounded-2xl glass-popup overflow-hidden text-white"
+                className="pointer-events-auto my-auto mx-auto w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col rounded-2xl glass-popup overflow-hidden text-white"
               >
                 <div className="px-5 py-4 border-b border-white/[0.14] flex items-center justify-between gap-3 shrink-0">
                   <h2
@@ -422,13 +492,13 @@ export function HomeScreen({
                     type="button"
                     onClick={() => setMuscleModalOpen(false)}
                     aria-label="Close muscle filter"
-                    className="min-h-[40px] min-w-[40px] -my-1 -mr-1 rounded-xl flex items-center justify-center btn-secondary-glass shrink-0"
+                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center btn-secondary-glass shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="p-4 sm:p-5 overflow-y-auto">
+                <div className="p-5 overflow-y-auto">
                   <div className="grid grid-cols-2 gap-2.5">
                     {(['all', ...ALL_MUSCLES] as const).map((option) => {
                       const active = muscleFilter === option;
@@ -480,7 +550,7 @@ export function HomeScreen({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="pinned-modal-title"
-                className="pointer-events-auto my-auto w-full max-w-lg max-h-[calc(100dvh-2rem)] sm:max-h-[min(84dvh,590px)] flex flex-col rounded-2xl glass-popup overflow-hidden text-white"
+                className="pointer-events-auto my-auto mx-auto w-full max-w-lg max-h-[calc(100dvh-2rem)] sm:max-h-[min(84dvh,590px)] flex flex-col rounded-2xl glass-popup overflow-hidden text-white"
               >
                 <div className="px-5 py-4 border-b border-white/[0.14] flex items-center justify-between gap-3 shrink-0">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -498,13 +568,13 @@ export function HomeScreen({
                     type="button"
                     onClick={() => setPinnedModalOpen(false)}
                     aria-label="Close pinned exercises"
-                    className="min-h-[40px] min-w-[40px] -my-1 -mr-1 rounded-xl flex items-center justify-center btn-secondary-glass shrink-0"
+                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center btn-secondary-glass shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="p-4 sm:p-5 min-h-0 overflow-y-auto flex-1">
+                <div className="p-5 min-h-0 overflow-y-auto flex-1">
                   {pinnedExercises.length === 0 ? (
                     <div className="glass-card p-6 sm:p-8 text-center space-y-2">
                       <p className="text-sm font-semibold text-white">
@@ -518,6 +588,74 @@ export function HomeScreen({
                     <div className="glass-card overflow-hidden">
                       {pinnedExercises.map((ex) =>
                         renderExerciseRow(ex, 'pinned-modal', () => setPinnedModalOpen(false))
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </>,
+          document.body
+        )}
+
+      {/* Scheduled Muscle Exercises Popup */}
+      {activeProgramMuscle &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-50 glass-backdrop"
+              role="presentation"
+              onClick={() => setActiveProgramMuscle(null)}
+            />
+            <div
+              className="fixed inset-0 h-[100dvh] z-50 flex items-center justify-center p-4 sm:p-6 pointer-events-none"
+              role="presentation"
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="program-muscle-modal-title"
+                className="pointer-events-auto my-auto mx-auto w-full max-w-lg max-h-[calc(100dvh-2rem)] sm:max-h-[min(84dvh,590px)] flex flex-col rounded-2xl glass-popup overflow-hidden text-white"
+              >
+                <div className="px-5 py-4 border-b border-white/[0.14] flex items-center justify-between gap-3 shrink-0">
+                  <div className="min-w-0">
+                    <h2
+                      id="program-muscle-modal-title"
+                      className="text-base sm:text-lg font-bold tracking-tight text-white capitalize truncate"
+                    >
+                      {todayName} · {activeProgramMuscle}
+                    </h2>
+                    <p className="text-xs text-[#A0A0A8]">
+                      {activeProgramCustomCount > 0
+                        ? `${activeProgramExercises.length} scheduled exercise${activeProgramExercises.length === 1 ? '' : 's'}`
+                        : `Showing ${activeProgramMuscle} exercises`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveProgramMuscle(null)}
+                    aria-label="Close scheduled exercises"
+                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center btn-secondary-glass shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-5 min-h-0 overflow-y-auto flex-1">
+                  {activeProgramExercises.length === 0 ? (
+                    <div className="glass-card p-6 text-center space-y-2">
+                      <p className="text-sm font-semibold text-white">
+                        No exercises found
+                      </p>
+                      <p className="text-xs text-[#A0A0A8]">
+                        Edit your program in the Schedule tab to pick exercises for this muscle group.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="glass-card overflow-hidden">
+                      {activeProgramExercises.map((ex) =>
+                        renderExerciseRow(ex, 'program-modal', () => setActiveProgramMuscle(null))
                       )}
                     </div>
                   )}

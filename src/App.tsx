@@ -9,7 +9,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ClockTimerButton,
   type RestTimerControl,
@@ -68,7 +68,11 @@ import {
   type AppRoute,
   HASH_APP,
   HASH_LANDING,
+  isExplicitLandingHash,
   parseRouteFromLocation,
+  readStoredSessionMode,
+  resolveInitialRoute,
+  writeStoredSessionMode,
 } from './utils/routing';
 import {
   computeElapsedSeconds,
@@ -105,9 +109,14 @@ export default function App() {
 
 function AppInner() {
   const hasActiveOverlay = useHasActiveOverlay();
+  const manualLandingRef = useRef(false);
   const [route, setRoute] = useState<AppRoute>(() => {
     if (typeof window !== 'undefined') {
-      return parseRouteFromLocation(window.location.hash, window.location.search);
+      return resolveInitialRoute({
+        hash: window.location.hash,
+        search: window.location.search,
+        sessionMode: readStoredSessionMode(),
+      }).route;
     }
     return 'landing';
   });
@@ -115,7 +124,11 @@ function AppInner() {
   const [user, setUser] = useState<User | null>(null);
   const [isGuest, setIsGuest] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      return new URLSearchParams(window.location.search).get('autostart') === '1';
+      return resolveInitialRoute({
+        hash: window.location.hash,
+        search: window.location.search,
+        sessionMode: readStoredSessionMode(),
+      }).restoreGuest;
     }
     return false;
   });
@@ -188,6 +201,18 @@ function AppInner() {
     return () => window.clearInterval(id);
   }, [restRunning, restEndAtMs, workoutRunning, isManualDateTime]);
 
+  // Normalize bare root URL to #/app when a returning user skips straight into the app
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const normalizedHash = window.location.hash.trim().toLowerCase();
+    if (route === 'app' && (normalizedHash === '' || normalizedHash === '#')) {
+      const url = new URL(window.location.href);
+      url.hash = HASH_APP;
+      window.history.replaceState(null, '', url.toString());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Keep route synced with browser hash & Back/Forward navigation
   useEffect(() => {
     const syncFromLocation = () => {
@@ -202,6 +227,7 @@ function AppInner() {
   }, []);
 
   const handleEnterApp = useCallback(() => {
+    manualLandingRef.current = false;
     if (typeof window !== 'undefined') {
       if (window.location.hash !== HASH_APP) {
         window.location.hash = HASH_APP;
@@ -212,6 +238,7 @@ function AppInner() {
   }, []);
 
   const handleBackToLanding = useCallback(() => {
+    manualLandingRef.current = true;
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       if (url.searchParams.has('autostart')) {
@@ -313,7 +340,22 @@ function AppInner() {
 
       if (firebaseUser) {
         setIsGuest(false);
+        writeStoredSessionMode('signed_in');
+        if (
+          typeof window !== 'undefined' &&
+          !manualLandingRef.current &&
+          !isExplicitLandingHash(window.location.hash) &&
+          parseRouteFromLocation(window.location.hash, window.location.search) !== 'app'
+        ) {
+          const url = new URL(window.location.href);
+          url.hash = HASH_APP;
+          window.history.replaceState(null, '', url.toString());
+          setRoute('app');
+          setScreen('log');
+        }
         await syncUserCloudState(firebaseUser);
+      } else if (readStoredSessionMode() === 'signed_in') {
+        writeStoredSessionMode(null);
       }
     });
     return () => unsub();
@@ -367,11 +409,13 @@ function AppInner() {
 
   const handleContinueGuest = () => {
     setAuthError(null);
+    writeStoredSessionMode('guest');
     setIsGuest(true);
     setScreen('log');
   };
 
   const handleSignOut = async () => {
+    writeStoredSessionMode(null);
     await signOut(auth);
     setUser(null);
     setIsGuest(false);
@@ -945,6 +989,7 @@ function AppInner() {
             todayHasSchedule={todayHasSchedule}
             todayIsRestDay={todayIsRestDay}
             todayScheduledMuscles={todayScheduledMuscles}
+            todayScheduledExercisesByMuscle={todayScheduleEntry?.exercisesByMuscle}
             restTimer={restTimerControl}
             workoutTimer={workoutTimerControl}
             onSelectExercise={(ex) => {
@@ -998,6 +1043,8 @@ function AppInner() {
           <ScheduleScreen
             schedule={schedule}
             userStats={stats}
+            exercises={rankedExercises}
+            pinnedIds={settings.pinnedExerciseIds}
             onSaveSchedule={handleSaveSchedule}
             onClearSchedule={handleClearSchedule}
           />
@@ -1134,6 +1181,7 @@ function AppInner() {
         workouts={workouts}
         unit={settings.unit}
         defaultShowIntensity={settings.showIntensity}
+        isGuest={isGuest && !user}
         personalRecord={
           selectedExercise ? stats.personalRecords[selectedExercise.id] : undefined
         }

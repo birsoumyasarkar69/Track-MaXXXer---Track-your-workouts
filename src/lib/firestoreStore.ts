@@ -232,10 +232,33 @@ export async function loadUserCloudState(user: User): Promise<LoadedCloudState> 
         for (const [k, v] of Object.entries(data.days)) {
           const dayNum = Number(k);
           if (!Number.isNaN(dayNum) && v && typeof v === 'object') {
-            const dayObj = v as { isRestDay?: boolean; muscles?: unknown[] };
+            const dayObj = v as {
+              isRestDay?: boolean;
+              muscles?: unknown[];
+              exercisesByMuscle?: unknown;
+            };
+            const muscles = Array.isArray(dayObj.muscles) ? (dayObj.muscles as never[]) : [];
+            const exercisesByMuscle: Record<string, string[]> = {};
+            if (dayObj.exercisesByMuscle && typeof dayObj.exercisesByMuscle === 'object') {
+              for (const [mKey, ids] of Object.entries(
+                dayObj.exercisesByMuscle as Record<string, unknown>
+              )) {
+                if (Array.isArray(ids)) {
+                  const cleanIds = ids
+                    .filter((id): id is string => typeof id === 'string')
+                    .slice(0, 60);
+                  if (cleanIds.length > 0) {
+                    exercisesByMuscle[mKey] = cleanIds;
+                  }
+                }
+              }
+            }
             parsed[dayNum] = {
               isRestDay: Boolean(dayObj.isRestDay),
-              muscles: Array.isArray(dayObj.muscles) ? (dayObj.muscles as never[]) : [],
+              muscles,
+              ...(Object.keys(exercisesByMuscle).length > 0
+                ? { exercisesByMuscle: exercisesByMuscle as never }
+                : {}),
             };
           }
         }
@@ -370,13 +393,28 @@ export async function saveCloudSchedule(
       await deleteDoc(doc(db, 'users', uid, 'state', 'schedule'));
       return;
     }
-    const daysPayload: Record<string, { isRestDay: boolean; muscles: string[] }> = {};
+    const daysPayload: Record<
+      string,
+      { isRestDay: boolean; muscles: string[]; exercisesByMuscle?: Record<string, string[]> }
+    > = {};
     for (let d = 0; d < 7; d++) {
       const entry = schedule[d];
       if (entry) {
+        const cleanExercisesByMuscle: Record<string, string[]> = {};
+        if (!entry.isRestDay && entry.exercisesByMuscle) {
+          for (const muscle of entry.muscles) {
+            const ids = entry.exercisesByMuscle[muscle];
+            if (Array.isArray(ids) && ids.length > 0) {
+              cleanExercisesByMuscle[muscle] = ids.slice(0, 60);
+            }
+          }
+        }
         daysPayload[String(d)] = {
           isRestDay: Boolean(entry.isRestDay),
           muscles: entry.muscles,
+          ...(Object.keys(cleanExercisesByMuscle).length > 0
+            ? { exercisesByMuscle: cleanExercisesByMuscle }
+            : {}),
         };
       }
     }

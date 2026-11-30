@@ -76,8 +76,10 @@ export interface DecayedCounter {
 
 export interface PersonalRecord {
   maxWeight: number;
+  bestWeightReps?: number;
   maxSetVolume: number;
   bestReps: number;
+  bestRepsWeight?: number;
   achievedAt: string; // YYYY-MM-DD
 }
 
@@ -92,6 +94,7 @@ export interface UserStats {
 export interface ScheduleDay {
   isRestDay: boolean;
   muscles: MuscleGroup[];
+  exercisesByMuscle?: Partial<Record<MuscleGroup, string[]>>;
 }
 
 export type WeeklySchedule = Record<number, ScheduleDay>;

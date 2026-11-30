@@ -135,7 +135,7 @@ export function LandingPage({ isSignedIn, onEnterApp }: LandingPageProps) {
               return (
                 <div
                   key={benefit.label}
-                  className="glass-card glass-card-interactive px-4 py-3.5 flex items-center gap-3"
+                  className="bg-[#0A0A0B] px-4 py-3.5 flex items-center gap-3"
                 >
                   <div className="w-8 h-8 rounded-xl btn-secondary-glass text-white flex items-center justify-center shrink-0">
                     <Icon className="w-4 h-4" aria-hidden="true" />
@@ -155,7 +155,7 @@ export function LandingPage({ isSignedIn, onEnterApp }: LandingPageProps) {
           aria-label="Get started"
           className="py-16 sm:py-24 px-4 sm:px-6 max-w-6xl mx-auto border-t border-white/[0.12]"
         >
-          <div className="glass-card glass-card-interactive p-8 sm:p-12 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="bg-[#0A0A0B] p-8 sm:p-12 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2 max-w-xl">
               <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white text-balance">
                 Ready for your next session?

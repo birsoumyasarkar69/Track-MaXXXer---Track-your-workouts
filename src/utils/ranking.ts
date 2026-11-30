@@ -254,22 +254,32 @@ export function updateStatsForWorkout(
     // Personal Record detection
     const prevPr = nextPersonalRecords[item.exerciseId];
     let maxWeightInLog = 0;
+    let bestWeightRepsInLog = 0;
     let maxSetVolumeInLog = 0;
     let bestRepsInLog = 0;
+    let bestRepsWeightInLog = 0;
     for (const s of item.sets) {
       const w = s.weight ?? 0;
       const vol = w * s.reps;
-      if (w > maxWeightInLog) maxWeightInLog = w;
+      if (w > maxWeightInLog || (w === maxWeightInLog && w > 0 && s.reps > bestWeightRepsInLog)) {
+        maxWeightInLog = w;
+        bestWeightRepsInLog = s.reps;
+      }
       if (vol > maxSetVolumeInLog) maxSetVolumeInLog = vol;
-      if (s.reps > bestRepsInLog) bestRepsInLog = s.reps;
+      if (s.reps > bestRepsInLog || (s.reps === bestRepsInLog && w > bestRepsWeightInLog)) {
+        bestRepsInLog = s.reps;
+        bestRepsWeightInLog = w;
+      }
     }
 
     if (!prevPr) {
       if (maxWeightInLog > 0 || bestRepsInLog > 0) {
         nextPersonalRecords[item.exerciseId] = {
           maxWeight: maxWeightInLog,
+          bestWeightReps: bestWeightRepsInLog,
           maxSetVolume: maxSetVolumeInLog,
           bestReps: bestRepsInLog,
+          bestRepsWeight: bestRepsWeightInLog,
           achievedAt: workoutDateStr,
         };
       }
@@ -278,6 +288,7 @@ export function updateStatsForWorkout(
       const updatedPr: PersonalRecord = { ...prevPr };
       if (maxWeightInLog > prevPr.maxWeight && maxWeightInLog > 0) {
         updatedPr.maxWeight = maxWeightInLog;
+        updatedPr.bestWeightReps = bestWeightRepsInLog;
         updatedPr.achievedAt = workoutDateStr;
         updated = true;
         newPrs.push({
@@ -286,6 +297,13 @@ export function updateStatsForWorkout(
           type: 'weight',
           value: maxWeightInLog,
         });
+      } else if (
+        maxWeightInLog === prevPr.maxWeight &&
+        maxWeightInLog > 0 &&
+        bestWeightRepsInLog > (prevPr.bestWeightReps ?? 0)
+      ) {
+        updatedPr.bestWeightReps = bestWeightRepsInLog;
+        updated = true;
       } else if (maxSetVolumeInLog > prevPr.maxSetVolume && maxSetVolumeInLog > 0) {
         updatedPr.maxSetVolume = maxSetVolumeInLog;
         updatedPr.achievedAt = workoutDateStr;
@@ -298,6 +316,7 @@ export function updateStatsForWorkout(
         });
       } else if (prevPr.maxWeight === 0 && maxWeightInLog === 0 && bestRepsInLog > prevPr.bestReps) {
         updatedPr.bestReps = bestRepsInLog;
+        updatedPr.bestRepsWeight = bestRepsWeightInLog;
         updatedPr.achievedAt = workoutDateStr;
         updated = true;
         newPrs.push({
@@ -313,6 +332,13 @@ export function updateStatsForWorkout(
       }
       if (bestRepsInLog > updatedPr.bestReps) {
         updatedPr.bestReps = bestRepsInLog;
+        updatedPr.bestRepsWeight = bestRepsWeightInLog;
+        updated = true;
+      } else if (
+        bestRepsInLog === updatedPr.bestReps &&
+        bestRepsWeightInLog > (updatedPr.bestRepsWeight ?? 0)
+      ) {
+        updatedPr.bestRepsWeight = bestRepsWeightInLog;
         updated = true;
       }
       if (updated) {

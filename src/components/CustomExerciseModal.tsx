@@ -72,7 +72,7 @@ export function CustomExerciseModal({ open, onClose, onCreate }: CustomExerciseM
           role="dialog"
           aria-modal="true"
           aria-labelledby="custom-ex-title"
-          className="pointer-events-auto my-auto w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl glass-popup p-6 space-y-5 text-white"
+          className="pointer-events-auto my-auto mx-auto w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl glass-popup p-6 space-y-5 text-white"
         >
           <div className="flex items-center justify-between gap-3">
             <h2 id="custom-ex-title" className="text-lg font-bold tracking-tight text-white">
@@ -82,7 +82,7 @@ export function CustomExerciseModal({ open, onClose, onCreate }: CustomExerciseM
               type="button"
               onClick={onClose}
               aria-label="Close custom exercise dialog"
-              className="min-h-[44px] min-w-[44px] -my-1.5 -mr-1 flex items-center justify-center rounded-xl btn-secondary-glass shrink-0"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl btn-secondary-glass shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
